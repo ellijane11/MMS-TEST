@@ -35,6 +35,11 @@ export default function MeetingDetailsPage() {
   const [userRating, setUserRating] = useState<number>(0);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [isDeclineModalOpen, setIsDeclineModalOpen] = useState(false);
+  const [isPostponeModalOpen, setIsPostponeModalOpen] = useState(false);
+  const [postponeDate, setPostponeDate] = useState('');
+  const [postponeStartTime, setPostponeStartTime] = useState('');
+  const [postponeEndTime, setPostponeEndTime] = useState('');
+  const [postponeVenue, setPostponeVenue] = useState('');
   const [isParticipantListModalOpen, setIsParticipantListModalOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
   const [selectedNominee, setSelectedNominee] = useState('');
@@ -96,6 +101,38 @@ export default function MeetingDetailsPage() {
   useEffect(() => {
     fetchMeetingAndAgendas();
   }, [meetingId]);
+
+  const handlePostpone = async () => {
+    if (!postponeDate || !postponeStartTime || !postponeEndTime) {
+      toast.error('Please provide a new date, start time, and end time.');
+      return;
+    }
+    try {
+      const token = localStorage.getItem('accessToken');
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/meetings/${meetingId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ 
+          status: 'Postponed', 
+          date: postponeDate, 
+          startTime: postponeStartTime, 
+          endTime: postponeEndTime,
+          venue: postponeVenue
+        })
+      });
+      if (res.ok) {
+        toast.success('Meeting postponed successfully');
+        setIsPostponeModalOpen(false);
+        fetchMeetingAndAgendas();
+      } else {
+        const errData = await res.json();
+        toast.error(errData.message || 'Failed to postpone meeting');
+      }
+    } catch (e) {
+      console.error('Failed to postpone meeting', e);
+      toast.error('Network error');
+    }
+  };
 
   const handleRsvp = async (status: 'Accepted' | 'Declined', reason = '', nomineeId = '') => {
     try {
@@ -399,7 +436,11 @@ export default function MeetingDetailsPage() {
     meeting.organizerId?._id === currentUserId
   );
 
-  const isNominee = meeting.participants?.some((p: any) => p.nominee === currentUserId && p.nomineeStatus === 'Approved');
+  const isNominee = meeting?.participants?.some((p: any) => p.nominee === currentUserId && p.nomineeStatus === 'Approved');
+  
+  const myParticipantRecord = meeting?.participants?.find((p: any) => (p.user?._id || p.user) === currentUserId);
+  const hasAccepted = isOrganizerOrAdmin || isNominee || (myParticipantRecord && myParticipantRecord.status === 'Accepted');
+
   const actualViewMode = isNominee ? 'details' : viewMode;
 
   const isAdminOrSuperAdmin = currentUser && (
@@ -516,26 +557,12 @@ export default function MeetingDetailsPage() {
                   <Trash2 size={16} /> Cancel Meeting
                 </button>
                 <button 
-                  onClick={async () => {
-                    if(!confirm('Mark this meeting as postponed?')) return;
-                    try {
-                      const token = localStorage.getItem('accessToken');
-                      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/meetings/${meetingId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                        body: JSON.stringify({ status: 'Postponed' })
-                      });
-                      if (res.ok) {
-                        toast.success('Meeting postponed successfully');
-                        fetchMeetingAndAgendas();
-                      } else {
-                        const errData = await res.json();
-                        toast.error(errData.message || 'Failed to postpone meeting');
-                      }
-                    } catch (e) {
-                      console.error('Failed to postpone meeting', e);
-                      toast.error('Network error');
-                    }
+                  onClick={() => {
+                    setPostponeDate(meeting.date ? new Date(meeting.date).toISOString().split('T')[0] : '');
+                    setPostponeStartTime(meeting.startTime || '');
+                    setPostponeEndTime(meeting.endTime || '');
+                    setPostponeVenue(meeting.venue || '');
+                    setIsPostponeModalOpen(true);
                   }}
                   className="flex items-center gap-2 px-4 py-2 bg-purple-50 text-purple-600 hover:bg-purple-100 dark:bg-purple-900/20 dark:hover:bg-purple-900/40 rounded-lg text-sm font-medium transition-colors"
                 >
@@ -659,7 +686,7 @@ export default function MeetingDetailsPage() {
       </div>
 
       {/* RSVP Section for Pending Participants */}
-      {actualViewMode === 'details' && meeting.status === 'Scheduled' && (
+      {actualViewMode === 'details' && (meeting.status === 'Scheduled' || meeting.status === 'Postponed') && (
         (() => {
           const myParticipantRecord = meeting.participants?.find((p: any) => (p.user?._id || p.user) === currentUserId);
           if (myParticipantRecord && myParticipantRecord.status === 'Pending') {
@@ -794,6 +821,76 @@ export default function MeetingDetailsPage() {
         </div>
       )}
 
+      {/* Postpone Modal */}
+      {isPostponeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-6 border-b border-gray-100 dark:border-gray-800">
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Postpone Meeting</h3>
+              <p className="text-sm text-gray-500 mt-1">Please provide the new date and time for this meeting.</p>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">New Date <span className="text-red-500">*</span></label>
+                <input 
+                  type="date"
+                  required
+                  value={postponeDate}
+                  onChange={(e) => setPostponeDate(e.target.value)}
+                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm dark:text-white"
+                />
+              </div>
+              <div className="flex gap-4">
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Start Time <span className="text-red-500">*</span></label>
+                  <input 
+                    type="time"
+                    required
+                    value={postponeStartTime}
+                    onChange={(e) => setPostponeStartTime(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm dark:text-white"
+                  />
+                </div>
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">End Time <span className="text-red-500">*</span></label>
+                  <input 
+                    type="time"
+                    required
+                    value={postponeEndTime}
+                    onChange={(e) => setPostponeEndTime(e.target.value)}
+                    className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">New Venue / Link</label>
+                <input 
+                  type="text"
+                  value={postponeVenue}
+                  onChange={(e) => setPostponeVenue(e.target.value)}
+                  placeholder="e.g. Conference Room A or Zoom link"
+                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm dark:text-white"
+                />
+              </div>
+            </div>
+            <div className="p-6 bg-gray-50 dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex justify-end gap-3">
+              <button 
+                onClick={() => setIsPostponeModalOpen(false)}
+                className="px-5 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors shadow-sm"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handlePostpone}
+                className="px-5 py-2.5 text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 rounded-xl transition-colors shadow-sm"
+              >
+                Confirm Postpone
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Participant List Modal */}
       {isParticipantListModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm text-left">
@@ -881,7 +978,7 @@ export default function MeetingDetailsPage() {
       )}
 
       {/* Agenda Section */}
-      {actualViewMode === 'agenda' && (
+      {actualViewMode === 'agenda' && meeting.status !== 'Cancelled' && (
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-6 border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/50 flex justify-between items-center">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -1014,7 +1111,7 @@ export default function MeetingDetailsPage() {
       )}
 
       {/* Offline Report Section */}
-      {(actualViewMode === 'details' || actualViewMode === 'mom' || isNominee) && (meeting.mode === 'Offline' || meeting.offlineReportFileUrl) && (
+      {(actualViewMode === 'details' || actualViewMode === 'mom' || isNominee) && (meeting.mode === 'Offline' || meeting.offlineReportFileUrl) && meeting.status !== 'Cancelled' && (
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm p-6 flex flex-col md:flex-row justify-between items-center gap-4">
           <div>
             <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -1063,7 +1160,7 @@ export default function MeetingDetailsPage() {
       )}
 
       {/* Live Notes & Action Items Section */}
-      {actualViewMode === 'details' && !isNominee && (
+      {actualViewMode === 'details' && !isNominee && hasAccepted && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[450px]">
         {/* Live Notes Section */}
         <div className="lg:col-span-2 h-full">
@@ -1103,7 +1200,7 @@ export default function MeetingDetailsPage() {
           </div>
 
           {/* Action Items Form */}
-          {isOrganizerOrAdmin && (
+          {isOrganizerOrAdmin && meeting.status !== 'Cancelled' && (
             <div className="p-5 bg-gray-50 dark:bg-gray-800/50">
               <h4 className="font-medium text-sm text-gray-900 dark:text-white mb-3">Assign New Task</h4>
               <form onSubmit={handleAddActionItem} className="space-y-3">

@@ -20,6 +20,11 @@ export const createActionItem = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    if (meeting.status === 'Cancelled') {
+      res.status(400).json({ message: 'Cannot assign tasks for a cancelled meeting.' });
+      return;
+    }
+
     if (
       meeting.organizerId.toString() !== requestingUser.id &&
       requestingUser.role !== 'Admin' &&

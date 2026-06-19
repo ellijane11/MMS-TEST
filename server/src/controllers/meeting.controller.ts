@@ -344,8 +344,9 @@ export const updateMeeting = async (req: Request, res: Response): Promise<void> 
     // Enforce 24-hour deadline for editing meeting details
     // Only enforce this if we are updating details other than status
     const isOnlyStatusUpdate = Object.keys(req.body).length === 1 && req.body.status;
+    const isPostponing = req.body.status === 'Postponed';
     
-    if (!isOnlyStatusUpdate) {
+    if (!isOnlyStatusUpdate && !isPostponing) {
       const targetDate = new Date(target.date);
       const meetingDateStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth()+1).padStart(2,'0')}-${String(targetDate.getDate()).padStart(2,'0')}`;
       const startTimeStr = target.startTime || '00:00';
@@ -393,6 +394,9 @@ export const updateMeeting = async (req: Request, res: Response): Promise<void> 
         return;
       }
       updateData.participants = finalParticipants.map((id: string) => ({ user: id, status: 'Pending' }));
+    } else if (isPostponing) {
+      // If postponing, reset all existing participants to Pending so they can RSVP again
+      updateData.participants = target.participants.map((p: any) => ({ user: p.user, status: 'Pending' }));
     }
     
     const checkMode = mode || target.mode;
@@ -662,6 +666,11 @@ export const markAttendance = async (req: Request, res: Response): Promise<void>
     const target = await Meeting.findById(req.params.id);
     if (!target) {
       res.status(404).json({ message: 'Meeting not found' });
+      return;
+    }
+
+    if (target.status === MeetingStatus.Cancelled) {
+      res.status(400).json({ message: 'Cannot mark attendance for a cancelled meeting.' });
       return;
     }
 

@@ -455,7 +455,7 @@ export default function MeetingTable({
                     <div className="flex items-center justify-end gap-2">
                       {(() => {
                         const myParticipantRecord = meeting.participants?.find((p: any) => (p.user?._id || p.user) === currentUser?.id || (p.user?._id || p.user) === currentUser?._id);
-                        if (myParticipantRecord && myParticipantRecord.status === 'Pending' && meeting.status === 'Scheduled') {
+                        if (myParticipantRecord && myParticipantRecord.status === 'Pending' && (meeting.status === 'Scheduled' || meeting.status === 'Postponed')) {
                           return (
                             <>
                               <button 
@@ -502,10 +502,12 @@ export default function MeetingTable({
                           {currentUser && (meeting.organizerId?._id === currentUser.id || meeting.organizerId?._id === currentUser._id || currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin') && (
                             <>
                               <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
-                              <button onClick={() => openAttendanceModal(meeting)} className="flex items-center gap-2 px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 w-full text-left">
-                                Mark Attendance
-                              </button>
-                              {meeting.status !== 'Completed' && (
+                              {meeting.status !== 'Cancelled' && (
+                                <button onClick={() => openAttendanceModal(meeting)} className="flex items-center gap-2 px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 w-full text-left">
+                                  Mark Attendance
+                                </button>
+                              )}
+                              {meeting.status !== 'Completed' && meeting.status !== 'Cancelled' && (
                                 <Link
                                   href={`/meetings/${meeting._id}?view=agenda`}
                                   className="flex items-center gap-2 px-4 py-2 text-sm text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 w-full text-left"
@@ -514,7 +516,7 @@ export default function MeetingTable({
                                   Manage Agenda
                                 </Link>
                               )}
-                              {currentUser.role !== 'SuperAdmin' && (
+                              {currentUser.role !== 'SuperAdmin' && meeting.status !== 'Cancelled' && (
                                 <>
                                   <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>
                                   <Link
@@ -537,10 +539,12 @@ export default function MeetingTable({
                             const isNominee = meeting.participants?.some((p: any) => p.nominee === (currentUser.id || currentUser._id) && p.nomineeStatus === 'Approved');
                             if (isNominee) return null; // Nominees only attend, no access to agenda/MoM
                             
-                            const isParticipant = meeting.participants?.some((p: any) => (p.user?._id || p.user) === (currentUser.id || currentUser._id));
+                            const participantRecord = meeting.participants?.find((p: any) => (p.user?._id || p.user) === (currentUser.id || currentUser._id));
+                            if (participantRecord && participantRecord.status !== 'Accepted') return null;
+                            const isParticipant = !!participantRecord;
                             const isOrganizerOrAdmin = (meeting.organizerId?._id === currentUser.id || meeting.organizerId?._id === currentUser._id || currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin');
                             
-                            if (isParticipant && !isOrganizerOrAdmin) {
+                            if (isParticipant && !isOrganizerOrAdmin && meeting.status !== 'Cancelled') {
                               return (
                                 <>
                                   <div className="border-t border-gray-100 dark:border-gray-700 my-1"></div>

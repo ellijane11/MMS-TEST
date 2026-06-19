@@ -214,6 +214,9 @@ export default function MomPage() {
     return pId === currentUserId;
   }));
   const canAddRemark = !isConfirmed && (isOrganizerOrAdmin || isParticipant);
+  
+  const myParticipantRecord = meeting?.participants?.find((p: any) => (p.user?._id || p.user) === currentUserId);
+  const hasAccepted = isOrganizerOrAdmin || (myParticipantRecord && myParticipantRecord.status === 'Accepted');
 
   const previewMeeting = useMemo<MomMeeting | null>(() => {
     if (!meeting) return null;
@@ -468,6 +471,44 @@ export default function MomPage() {
             </button>
             <button onClick={loadMom} className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
               Retry
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (meeting.status === 'Cancelled') {
+    return (
+      <main className="min-h-screen bg-gray-50 p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100 md:p-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-white p-6 shadow-sm dark:border-red-900/60 dark:bg-gray-900">
+          <p className="text-sm font-semibold uppercase text-red-600 dark:text-red-400">Meeting Cancelled</p>
+          <h1 className="mt-3 text-2xl font-bold">MoM Not Available</h1>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            This meeting has been cancelled. Minutes of Meeting and Agenda are not applicable for cancelled meetings.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button onClick={() => router.push(`/meetings/${meeting._id}`)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+              Go Back
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (isParticipant && !hasAccepted && !isOrganizerOrAdmin) {
+    return (
+      <main className="min-h-screen bg-gray-50 p-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100 md:p-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-white p-6 shadow-sm dark:border-red-900/60 dark:bg-gray-900">
+          <p className="text-sm font-semibold uppercase text-red-600 dark:text-red-400">Access Denied</p>
+          <h1 className="mt-3 text-2xl font-bold">Please Accept the Invite</h1>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            You must accept the meeting invitation to view the Minutes of Meeting.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button onClick={() => router.push(`/meetings/${meeting._id}`)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+              Go to Meeting Details
             </button>
           </div>
         </div>

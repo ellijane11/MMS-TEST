@@ -105,4 +105,5 @@ export interface MomMeeting {
   momStatus: MomStatus;
   offlineMomFileUrl?: string | null;
   isOfflineMomUploaded?: boolean;
+  status?: string;
 }
